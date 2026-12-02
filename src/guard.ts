@@ -18,7 +18,7 @@ import { walletActions, type Account, type WalletClient } from 'viem';
 import { DEFAULT_BASE_URL, type EvmChain, type Json } from './client.js';
 import { createCreditFetch, type CreditFetchOptions } from './credits.js';
 
-export const GUARD_VERSION = '0.5.0';
+export const GUARD_VERSION = '0.6.0';
 
 /** Chain ids AgentForge can preflight; anything else is passed through as `chain: undefined` (server default: base). */
 export const CHAIN_BY_ID: Record<number, EvmChain | 'hyperevm'> = {
@@ -57,6 +57,8 @@ export interface GuardOptions {
   onReport?: (report: PreflightReport, input: Json) => void;
   /** Test hook: replace the HTTP call. */
   preflight?: (input: Json) => Promise<PreflightReport>;
+  /** Integration name appended to the x-agentforge-client header (e.g. "openclaw"). */
+  clientTag?: string;
 }
 
 export class GuardBlockedError extends Error {
@@ -80,6 +82,12 @@ export interface Guard {
   readonly fetch: typeof fetch;
 }
 
+/** Value of the x-agentforge-client header: "agentforge-tools/<v> <kind>[ <integration>]". */
+export function clientHeader(kind: string, integration?: string): string {
+  const extra = integration ? ` ${integration.replace(/[^a-z0-9._-]/gi, '').slice(0, 24)}` : '';
+  return `agentforge-tools/${GUARD_VERSION} ${kind}${extra}`;
+}
+
 /** JSON.stringify that survives bigint (viem uses it for value, chainId, nonce, permit amounts). */
 export function toJson(value: unknown): string {
   return JSON.stringify(value, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
@@ -101,7 +109,7 @@ export function createGuard(opts: GuardOptions = {}): Guard {
   const callPreflight = opts.preflight ?? (async (input: Json): Promise<PreflightReport> => {
     const res = await fetchFn(`${baseUrl}/v1/preflight`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-agentforge-client': `agentforge-tools/${GUARD_VERSION} guard` },
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-agentforge-client': clientHeader('guard', opts.clientTag) },
       body: toJson(input),
     });
     const text = await res.text();
@@ -305,4 +313,36 @@ function safeHost(u: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Find something preflight can check inside an arbitrary tool input: a
+ * transaction (`to` + `data`/`value`), EIP-712 typed data, or an x402
+ * PaymentRequired, at any depth. Returns the preflight body, or undefined when
+ * the input carries nothing signable. Used by the Claude Code hook and the
+ * OpenClaw plugin.
+ */
+export function extractAction(input: unknown, opts: { defaultFrom?: string } = {}): Json | undefined {
+  const seen = new Set<unknown>();
+  const found: Json = {};
+  const walk = (v: unknown, depth: number): void => {
+    if (depth > 6 || v === null || typeof v !== 'object' || seen.has(v)) return;
+    seen.add(v);
+    const o = v as Record<string, unknown>;
+    if (typeof o.to === 'string' && /^0x[0-9a-fA-F]{40}$/.test(o.to) && (typeof o.data === 'string' || o.value !== undefined)) {
+      const txs = (found.transactions as Json[] | undefined) ?? [];
+      txs.push({ to: o.to, ...(typeof o.data === 'string' ? { data: o.data } : {}), ...(o.value !== undefined ? { value: String(o.value) } : {}) });
+      found.transactions = txs;
+    }
+    if (o.types && o.primaryType && o.message && !found.typedData) found.typedData = o;
+    if (Array.isArray(o.accepts) && (o.x402Version || o.resource) && !found.paymentRequired) found.paymentRequired = o;
+    if (typeof o.from === 'string' && /^0x[0-9a-fA-F]{40}$/.test(o.from) && !found.from) found.from = o.from;
+    const chainId = typeof o.chainId === 'number' ? o.chainId : typeof o.chainId === 'string' && /^\d+$/.test(o.chainId) ? Number(o.chainId) : undefined;
+    if (chainId !== undefined && CHAIN_BY_ID[chainId] && !found.chain) found.chain = CHAIN_BY_ID[chainId];
+    for (const k of Object.keys(o)) walk(o[k], depth + 1);
+  };
+  walk(input, 0);
+  if (!found.transactions && !found.typedData && !found.paymentRequired) return undefined;
+  if (found.transactions && !found.from) found.from = opts.defaultFrom ?? '0x0000000000000000000000000000000000000001';
+  return found;
 }

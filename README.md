@@ -76,6 +76,31 @@ Options: `onCaution: 'allow' | 'block' | (report) => boolean` (default allow, lo
 
 **Earn from your integration.** Set `credits: { referrer: '0xYourWallet' }` and you receive 10% of every credit pack your users' agents buy, for as long as they keep buying, as AgentForge credit; they get 5% extra. If you ship a plugin, framework integration or template, put your wallet there.
 
+### Scan tool results for prompt injection
+
+A prompt injection arrives inside a tool result (a web page, an email, token metadata) before it ever reaches a wallet. `scanToolResult` runs `/v1/content-scan` (deterministic rules, no LLM, $0.001 per 4 KB) and returns `clean | suspicious | malicious` with the findings:
+
+```ts
+import { scanToolResult } from 'agentforge-tools';
+
+const report = await scanToolResult(toolOutput, { privateKey: KEY }); // strings, MCP results or any JSON
+if (report.verdict === 'malicious') toolOutput = '[withheld: prompt injection]';
+```
+
+For many scans reuse one scanner: `const scan = createScanner({ privateKey: KEY })`.
+
+### OpenClaw plugin
+
+OpenClaw **2026.5.6 or later** (older versions let some calls bypass `before_tool_call`, CVE-2026-53845):
+
+```bash
+openclaw plugins install agentforge-tools
+openclaw plugins enable agentforge-guard
+export AGENTFORGE_KEY=0x...   # Base wallet with a little USDC; pays from prepaid credits
+```
+
+Every tool call whose arguments carry a transaction, EIP-712 typed data or an x402 PaymentRequired is preflighted first: `avoid` blocks it, `caution` asks you to approve (`onCaution: 'allow' | 'block'` to change), and an unreachable AgentForge blocks unless `failOpen: true`. Every tool result is scanned before the model reads it: `malicious` results are withheld (`onMalicious: 'annotate'` keeps them with a warning), `suspicious` ones get a warning prepended. Plugin config keys: `privateKeyEnv`, `chain`, `failOpen`, `onCaution`, `scanResults`, `onMalicious`, `onSuspicious`, `scanFailOpen`, `skipTools`, `minScanChars`, `referrer`. In code: `createAgentForgeOpenClawPlugin(opts)` from `agentforge-tools/openclaw`.
+
 ## OpenAI function calling
 
 ```ts

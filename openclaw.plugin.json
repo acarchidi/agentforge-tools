@@ -1,0 +1,83 @@
+{
+  "id": "agentforge-guard",
+  "name": "AgentForge Guard",
+  "description": "Preflight every wallet tool call (sanctions, scams, simulation) and scan tool results for prompt injection before the model reads them.",
+  "categories": [
+    "security"
+  ],
+  "version": "0.6.0",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "agentToolResultMiddleware": [
+      "openclaw",
+      "codex",
+      "agentsapi"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "privateKeyEnv": {
+        "type": "string",
+        "description": "Env var holding the paying Base wallet key (default AGENTFORGE_KEY)."
+      },
+      "baseUrl": {
+        "type": "string"
+      },
+      "chain": {
+        "type": "string",
+        "description": "Chain when it cannot be inferred (default base)."
+      },
+      "failOpen": {
+        "type": "boolean",
+        "description": "Allow wallet calls when AgentForge is unreachable (default false)."
+      },
+      "onCaution": {
+        "type": "string",
+        "enum": [
+          "approve",
+          "allow",
+          "block"
+        ]
+      },
+      "scanResults": {
+        "type": "boolean",
+        "description": "Scan tool results for prompt injection (default true)."
+      },
+      "onMalicious": {
+        "type": "string",
+        "enum": [
+          "withhold",
+          "annotate"
+        ]
+      },
+      "onSuspicious": {
+        "type": "string",
+        "enum": [
+          "annotate",
+          "ignore"
+        ]
+      },
+      "scanFailOpen": {
+        "type": "boolean"
+      },
+      "skipTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "minScanChars": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "referrer": {
+        "type": "string",
+        "description": "Wallet that earns 10% of credit purchases made through this install."
+      }
+    }
+  }
+}
