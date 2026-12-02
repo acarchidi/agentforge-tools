@@ -13,7 +13,7 @@
  * and one that blocks everything is unusable. Set the key.
  */
 
-import { createGuard, GuardBlockedError, GuardUnavailableError } from './guard.js';
+import { createGuard, GuardBlockedError, GuardUnavailableError, extractAction as extractFromInput } from './guard.js';
 import type { Json } from './client.js';
 
 const [, , cmd] = process.argv;
@@ -34,28 +34,9 @@ function printHookConfig(): void {
 ${JSON.stringify(config, null, 2)}`);
 }
 
-/** Find something preflight can check inside an arbitrary tool input. */
+/** Re-exported for existing imports; the implementation lives in guard.ts. */
 export function extractAction(input: unknown): Json | undefined {
-  const seen = new Set<unknown>();
-  const found: Json = {};
-  const walk = (v: unknown, depth: number): void => {
-    if (depth > 6 || v === null || typeof v !== 'object' || seen.has(v)) return;
-    seen.add(v);
-    const o = v as Record<string, unknown>;
-    if (typeof o.to === 'string' && /^0x[0-9a-fA-F]{40}$/.test(o.to) && (typeof o.data === 'string' || o.value !== undefined)) {
-      const txs = (found.transactions as Json[] | undefined) ?? [];
-      txs.push({ to: o.to, ...(typeof o.data === 'string' ? { data: o.data } : {}), ...(o.value !== undefined ? { value: String(o.value) } : {}) });
-      found.transactions = txs;
-    }
-    if (o.types && o.primaryType && o.message && !found.typedData) found.typedData = o;
-    if (Array.isArray(o.accepts) && (o.x402Version || o.resource) && !found.paymentRequired) found.paymentRequired = o;
-    if (typeof o.from === 'string' && /^0x[0-9a-fA-F]{40}$/.test(o.from) && !found.from) found.from = o.from;
-    for (const k of Object.keys(o)) walk(o[k], depth + 1);
-  };
-  walk(input, 0);
-  if (!found.transactions && !found.typedData && !found.paymentRequired) return undefined;
-  if (found.transactions && !found.from) found.from = process.env.AGENTFORGE_FROM ?? '0x0000000000000000000000000000000000000001';
-  return found;
+  return extractFromInput(input, { defaultFrom: process.env.AGENTFORGE_FROM });
 }
 
 async function runHook(): Promise<void> {
