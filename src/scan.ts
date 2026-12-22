@@ -1,7 +1,7 @@
 /**
  * scanToolResult: run AgentForge /v1/content-scan over text an agent is about
  * to feed its model (tool results, web pages, emails, token metadata) and get
- * back a deterministic prompt-injection verdict. No LLM on either side.
+ * back a prompt-injection verdict: fixed rules plus an AI second opinion on the server.
  *
  *   const report = await scanToolResult(toolOutput, { privateKey: KEY });
  *   if (report.verdict === 'malicious') drop(toolOutput);
