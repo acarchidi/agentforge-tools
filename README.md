@@ -78,7 +78,7 @@ Options: `onCaution: 'allow' | 'block' | (report) => boolean` (default allow, lo
 
 ### Scan tool results for prompt injection
 
-A prompt injection arrives inside a tool result (a web page, an email, token metadata) before it ever reaches a wallet. `scanToolResult` runs `/v1/content-scan` (deterministic rules, no LLM, $0.001 per 4 KB) and returns `clean | suspicious | malicious` with the findings:
+A prompt injection arrives inside a tool result (a web page, an email, token metadata) before it ever reaches a wallet. `scanToolResult` runs `/v1/content-scan` (fixed rules plus an AI second opinion from Anthropic's Claude, with keys and seed phrases masked first; $0.001 per 4 KB) and returns `clean | suspicious | malicious` with the findings:
 
 ```ts
 import { scanToolResult } from 'agentforge-tools';
